@@ -462,6 +462,8 @@ autorag automate run <id> [--event <create|update|delete>:<path>]
 
 Reads `~/.autorag/automations.json` (or `$AUTORAG_HOME/automations.json`). `daemon` watches configured folders with `@parcel/watcher` and runs matching automations; `install`/`uninstall` manage the OS login service (launchd, systemd `--user`, or Windows Task Scheduler); `status` reports service state and each automation's last run; `run` executes one automation immediately.
 
+In `automate status --json`, `automations[].lastRun.events` lists the first 100 triggering file changes in order, each with its `type` and `path`. `eventCount` counts the whole batch and `filesOverflow` indicates that more events were handled. Run logs written by older versions may omit `events`.
+
 | Flag | Type | Default | Meaning |
 |---|---|---|---|
 | `--event <type:path>` | string, repeatable | synthetic | Provide a synthetic file event for `run` |

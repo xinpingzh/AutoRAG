@@ -69,7 +69,13 @@ function observe(context: TranscriptContext): Seen {
 	const user: string[] = [];
 	for (const message of context.messages) {
 		if (message.role === "user") {
-			user.push(typeof message.content === "string" ? message.content : JSON.stringify(message.content));
+			if (typeof message.content === "string") {
+				user.push(message.content);
+			} else {
+				for (const block of message.content) {
+					if (block.type === "text") user.push(block.text);
+				}
+			}
 		}
 		if (message.role !== "system") continue;
 		prompt.push(text(message));
@@ -162,7 +168,14 @@ describe("runRule for an agent rule", () => {
 		const logged = readFileSync(join(home, "automations", "logs", "triage.jsonl"), "utf8")
 			.trim()
 			.split("\n");
-		expect(JSON.parse(logged.at(-1) ?? "{}")).toMatchObject({ id: "triage", stdout: "Both files are invoices." });
+		expect(JSON.parse(logged.at(-1) ?? "{}")).toMatchObject({
+			id: "triage",
+			stdout: "Both files are invoices.",
+			events: [
+				{ type: "create", path: join(watched, "a.pdf") },
+				{ type: "update", path: join(watched, "b.pdf") },
+			],
+		});
 	});
 
 	it("reports a model failure as a failed run instead of a silent success", async () => {

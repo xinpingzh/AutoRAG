@@ -16,6 +16,8 @@ export interface AutomationRunRecord {
 	readonly startedAt: string;
 	readonly durationMs: number;
 	readonly eventCount: number;
+	/** First triggering events in input order. Older run logs omit this field. */
+	readonly events?: readonly AutomationEvent[];
 	readonly filesOverflow: boolean;
 	readonly exitCode: number | null;
 	readonly signal: NodeJS.Signals | null;
@@ -30,6 +32,11 @@ export interface RunAutomationOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	/** Override `[nodePath, cliEntry]` used when `run[0] === "autorag"`. */
 	readonly selfCommand?: readonly string[];
+}
+
+export function summarizeRunEvents(events: readonly AutomationEvent[]) {
+	const recorded = events.slice(0, AUTOMATION_MAX_APPEND_FILES).map(({ type, path }) => ({ type, path }));
+	return { eventCount: events.length, events: recorded, filesOverflow: events.length > recorded.length };
 }
 
 export function automationLogPath(home: string = resolveAutoRAGHome(), id: string): string {
@@ -118,7 +125,11 @@ export async function runAutomation(
 	const env = options.env ?? process.env;
 	const home = options.home ?? resolveAutoRAGHome(env);
 	const selfCommand = options.selfCommand ?? autoragCliCommand();
-	const { command, args, filesOverflow } = resolveSpawnArgv(run, events, automation.appendFiles, selfCommand);
+	const {
+		command,
+		args,
+		filesOverflow: argvOverflow,
+	} = resolveSpawnArgv(run, events, automation.appendFiles, selfCommand);
 	const cwd = existsSync(automation.paths[0]) ? automation.paths[0] : resolveUserHome(env);
 	const startedAtMs = Date.now();
 	const startedAt = new Date(startedAtMs).toISOString();
@@ -127,7 +138,7 @@ export async function runAutomation(
 		...env,
 		AUTORAG_AUTOMATION_ID: automation.id,
 		AUTORAG_EVENT_COUNT: String(events.length),
-		...(filesOverflow ? { AUTORAG_FILES_OVERFLOW: "true" } : {}),
+		...(argvOverflow ? { AUTORAG_FILES_OVERFLOW: "true" } : {}),
 	};
 
 	let resolve!: (record: AutomationRunRecord) => void;
@@ -147,8 +158,7 @@ export async function runAutomation(
 			id: automation.id,
 			startedAt,
 			durationMs: Math.max(0, Date.now() - startedAtMs),
-			eventCount: events.length,
-			filesOverflow,
+			...summarizeRunEvents(events),
 			exitCode: timedOut ? null : exitCode,
 			signal,
 			timedOut,

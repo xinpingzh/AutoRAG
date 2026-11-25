@@ -79,35 +79,41 @@ console.log(JSON.stringify({
 			events,
 		});
 		expect(readLastAutomationRun(home, "test")?.exitCode).toBe(0);
+		expect(readLastAutomationRun(home, "test")?.events).toEqual(events);
 		expect(readFileSync(automationLogPath(home, "test"), "utf8").trim().split("\n")).toHaveLength(1);
 	});
 
-	it("caps appendFiles at AUTOMATION_MAX_APPEND_FILES and sets AUTORAG_FILES_OVERFLOW while keeping all events on stdin", async () => {
-		const script = writeScript(
-			"cap.mjs",
-			`
+	it.each([true, false])(
+		"caps the logged events and keeps all events on stdin with appendFiles=%s",
+		async (appendFiles) => {
+			const script = writeScript(
+				"cap.mjs",
+				`
 let s = "";
 for await (const c of process.stdin) s += c;
 console.log(JSON.stringify({
 	argvLen: process.argv.slice(2).length,
 	stdinLen: JSON.parse(s).length,
-	overflow: process.env.AUTORAG_FILES_OVERFLOW,
+	overflow: process.env.AUTORAG_FILES_OVERFLOW ?? null,
 }));
 `,
-		);
-		const events: AutomationEvent[] = Array.from({ length: AUTOMATION_MAX_APPEND_FILES + 5 }, (_, i) => ({
-			type: "create",
-			path: join(watched, `f${i}.pdf`),
-		}));
-		const result = await runAutomation(rule({ run: ["node", script], appendFiles: true }), events, { home });
+			);
+			const events: AutomationEvent[] = Array.from({ length: AUTOMATION_MAX_APPEND_FILES + 5 }, (_, i) => ({
+				type: "create",
+				path: join(watched, `f${i}.pdf`),
+			}));
+			const result = await runAutomation(rule({ run: ["node", script], appendFiles }), events, { home });
 
-		expect(result.filesOverflow).toBe(true);
-		expect(JSON.parse(result.stdout.trim())).toEqual({
-			argvLen: AUTOMATION_MAX_APPEND_FILES,
-			stdinLen: AUTOMATION_MAX_APPEND_FILES + 5,
-			overflow: "true",
-		});
-	});
+			expect(result.filesOverflow).toBe(true);
+			expect(result.eventCount).toBe(events.length);
+			expect(result.events).toEqual(events.slice(0, AUTOMATION_MAX_APPEND_FILES));
+			expect(JSON.parse(result.stdout.trim())).toEqual({
+				argvLen: appendFiles ? AUTOMATION_MAX_APPEND_FILES : 0,
+				stdinLen: AUTOMATION_MAX_APPEND_FILES + 5,
+				overflow: appendFiles ? "true" : null,
+			});
+		},
+	);
 
 	it("maps run[0] === 'autorag' through selfCommand", async () => {
 		const fakeCli = writeScript("cli.mjs", "console.log(JSON.stringify(process.argv.slice(2)));");

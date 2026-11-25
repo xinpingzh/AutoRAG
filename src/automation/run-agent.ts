@@ -8,7 +8,12 @@ import { loopGuardPrompt } from "../profiles/loop-guard.ts";
 import { createRetrievalToolkit, hasRetrievalTools } from "../profiles/retrieval-tools.ts";
 import { resolveSessionModel } from "../profiles/session-model.ts";
 import type { Automation, AutomationEvent } from "./config.ts";
-import { AUTOMATION_MAX_APPEND_FILES, type AutomationRunRecord, appendAutomationRunLog } from "./run.ts";
+import {
+	AUTOMATION_MAX_APPEND_FILES,
+	type AutomationRunRecord,
+	appendAutomationRunLog,
+	summarizeRunEvents,
+} from "./run.ts";
 
 const MAX_CAPTURE_CHARS = 16 * 1024;
 
@@ -76,7 +81,6 @@ export async function runAgentAutomation(
 	const cwd = existsSync(automation.paths[0] ?? "") ? (automation.paths[0] as string) : resolveUserHome(env);
 	const startedAtMs = Date.now();
 	const startedAt = new Date(startedAtMs).toISOString();
-	const filesOverflow = events.length > AUTOMATION_MAX_APPEND_FILES;
 
 	let stdout = "";
 	let error: string | undefined;
@@ -124,8 +128,7 @@ export async function runAgentAutomation(
 		id: automation.id,
 		startedAt,
 		durationMs: Math.max(0, Date.now() - startedAtMs),
-		eventCount: events.length,
-		filesOverflow,
+		...summarizeRunEvents(events),
 		exitCode: timedOut ? null : error === undefined ? 0 : 1,
 		signal: null,
 		timedOut,

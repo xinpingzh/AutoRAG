@@ -113,12 +113,14 @@ describe("autorag automate run", () => {
 			join(home, "automations.json"),
 			JSON.stringify({ automations: [{ id: "pdf", paths: [watched], run: ["node", "-e", "0"] }] }),
 		);
-		await runCli(["automate", "run", "pdf"]);
+		const path = join(watched, "invoice.pdf");
+		await runCli(["automate", "run", "pdf", "--event", `update:${path}`]);
 		const status = await runCli(["automate", "status", "--json"]);
 		expect(status.code).toBe(0);
 		const body = JSON.parse(status.stdout);
 		expect(body.ok).toBe(true);
 		expect(body.automations[0].id).toBe("pdf");
 		expect(body.automations[0].lastRun.exitCode).toBe(0);
+		expect(body.automations[0].lastRun.events).toEqual([{ type: "update", path }]);
 	});
 });
